@@ -631,14 +631,14 @@ const money=/^-?\s*R\$\s*-?\s*(\d+(?:\.\d{3})*,\d{2})$/,tipoRe=/^(Sa[ií]da|Entr
 const hasL=pgs.some(p=>p.some(i=>/^Categoria$/i.test(i.s.trim()))),hasR=pgs.some(p=>p.some(i=>/^Forma de pagamento$/i.test(i.s.trim())));
 if(!hasL||!hasR)return null;
 const hd=(re)=>{for(const p of pgs)for(const i of p)if(re.test(i.s.trim()))return i.x;return null};
-const xDia=hd(/^Dia$/i),xCat=hd(/^Categoria$/i),xForma=hd(/^Forma de pagamento$/i),xTipo=hd(/^Entrada\/Sa[ií]da$/i),xVal=hd(/^Valor/i);
+const xDia=hd(/^Dia$/i),xCat=hd(/^Categoria$/i),xForma=hd(/^Forma de pagamento$/i),xTipo=hd(/^Entrada\/Sa[ií]da$/i),xVal=hd(/^Valor( R\$)?$/i);
 if(xDia==null||xCat==null||xForma==null||xTipo==null||xVal==null)return null;
 const left=[],right=[];
 for(const p of pgs){const isR=p.some(i=>i.x>=xTipo-8&&i.x<xVal-4&&tipoRe.test(i.s.trim())&&!/\//.test(i.s));
 const rows=[];
 if(isR){const an=p.filter(i=>i.x>=xTipo-8&&i.x<xVal-4&&tipoRe.test(i.s.trim())&&!/\//.test(i.s)).sort((a,b)=>b.y-a.y);
 an.forEach(a=>rows.push({y:a.y,tipo:a.s.trim(),desc:[],val:null}));
-p.forEach(i=>{if(i.x>=xTipo-8&&i.x<xVal-4&&tipoRe.test(i.s.trim())&&!/\//.test(i.s))return;if(/^Descri[cç][aã]o$|^Forma de pagamento$|^Entrada\/|^Valor/i.test(i.s.trim()))return;
+p.forEach(i=>{if(i.x>=xTipo-8&&i.x<xVal-4&&tipoRe.test(i.s.trim())&&!/\//.test(i.s))return;if(/^Descri[cç][aã]o$|^Forma de pagamento$|^Entrada\/|^Valor( R\$)?$/i.test(i.s.trim()))return;
 let b=null,bd=1e9;rows.forEach(r=>{const d=Math.abs(r.y-i.y);if(d<bd){bd=d;b=r}});if(!b||bd>12)return;
 if(i.x>=xVal-6&&money.test(i.s.trim())){b.val=i.s.trim()}else if(i.x<xForma-2){b.desc.push(i)}});
 rows.forEach(r=>{r.desc=r.desc.sort((a,b)=>b.y-a.y||a.x-b.x).map(i=>i.s.trim()).join(' ').replace(/\s+/g,' ').trim();right.push(r)})}
@@ -659,7 +659,8 @@ out.skipped=skipped;return out.length?out:null}
 /* relatório de saídas do Ssotica em uma tabela só (Conta, Dia, [Categoria], [Descrição], Forma de pagamento, Entrada/Saída, Valor) */
 function tableReport(pgs){
 const money=/^-?\s*R\$\s*-?\s*(\d+(?:\.\d{3})*,\d{2})$/,tipoRe=/^(Sa[ií]da|Entrada)$/i,dateRe=/(\d{2}\/\d{2}\/\d{4})/;
-const H={};pgs.forEach(p=>p.forEach(i=>{const t=i.s.trim();if(/^Conta$/i.test(t))H.conta=i.x;else if(/^Dia$|^Data$/i.test(t))H.dia=i.x;else if(/^Categoria$/i.test(t))H.cat=i.x;else if(/^Descri[cç][aã]o$/i.test(t))H.desc=i.x;else if(/^Forma de pagamento$/i.test(t))H.forma=i.x;else if(/^Entrada\/Sa[ií]da$/i.test(t))H.tipo=i.x;else if(/^Valor/i.test(t))H.val=i.x}));
+const H={},isH=t=>/^(Conta|Dia|Data|Categoria|Descri[cç][aã]o|Forma de pagamento|Entrada\/Sa[ií]da|Sa[ií]da|Valor( R\$)?)$/i.test(t),hdrY=p=>{const d=p.find(i=>/^(Dia|Data)$/i.test(i.s.trim())&&p.filter(j=>Math.abs(j.y-i.y)<=3&&isH(j.s.trim())).length>=3);return d?d.y:null};
+pgs.forEach(p=>{const hy=hdrY(p);p.forEach(i=>{if(hy!=null&&Math.abs(i.y-hy)>3)return;const t=i.s.trim();if(/^Conta$/i.test(t))H.conta=i.x;else if(/^Dia$|^Data$/i.test(t))H.dia=i.x;else if(/^Categoria$/i.test(t))H.cat=i.x;else if(/^Descri[cç][aã]o$/i.test(t))H.desc=i.x;else if(/^Forma de pagamento$/i.test(t))H.forma=i.x;else if(/^Entrada\/Sa[ií]da$|^Sa[ií]da$/i.test(t))H.tipo=i.x;else if(/^Valor( R\$)?$/i.test(t))H.val=i.x})});
 if(H.dia==null||H.val==null||(H.tipo==null&&H.desc==null&&H.cat==null&&H.forma==null))return null;
 if(H.conta==null)H.conta=Math.max(0,H.dia-60);
 const noTipo=H.tipo==null;
@@ -667,7 +668,7 @@ const cols=Object.entries(H).sort((a,b)=>a[1]-b[1]),colOf=x=>{let c=null;for(con
 const out=[],skipped=[];
 for(const p of pgs){const an=(noTipo?p.filter(i=>i.x>=H.dia-6&&i.x<(H.cat??H.desc??H.forma??H.val)-4&&/^\d{2}\/\d{2}\/\d{4}$/.test(i.s.trim())):p.filter(i=>tipoRe.test(i.s.trim())&&i.x>=H.tipo-8&&i.x<H.val-4)).sort((a,b)=>b.y-a.y);if(!an.length)continue;
 const rows=an.map(a=>({y:a.y,tipo:noTipo?'Saída':a.s.trim(),conta:[],dia:'',cat:[],desc:[],forma:[],val:null}));
-p.forEach(i=>{const t=i.s.trim();if(!t||(!noTipo&&tipoRe.test(t)&&i.x>=H.tipo-8&&i.x<H.val-4))return;if(/^(Conta|Dia|Data|Categoria|Descri[cç][aã]o|Forma de pagamento|Entrada\/Sa[ií]da|Valor.*)$/i.test(t))return;
+p.forEach(i=>{const t=i.s.trim();if(!t||(!noTipo&&tipoRe.test(t)&&i.x>=H.tipo-8&&i.x<H.val-4))return;if(/^(Conta|Dia|Data|Categoria|Descri[cç][aã]o|Forma de pagamento|Entrada\/Sa[ií]da|Valor( R\$)?)$/i.test(t))return;
 let b=null,bd=1e9;rows.forEach(r=>{const d=Math.abs(r.y-i.y);if(d<bd){bd=d;b=r}});const c=colOf(i.x);if(!b||bd>(c==='desc'||c==='cat'||c==='forma'?22:9))return;
 if(c==='val'){if(money.test(t))b.val=t}else if(c==='dia'){const m=t.match(dateRe);if(m)b.dia=m[1]}else if(Array.isArray(b[c]))b[c].push(t)});
 rows.forEach(r=>{const d=pd(r.dia),mv=r.val&&r.val.match(money);if(!d||!mv){skipped.push((r.dia||'?')+' '+(r.desc.join(' ')||'').slice(0,40));return}
